@@ -70,8 +70,15 @@ class ParticleFilter:
         particles = []
 
         # BEGIN_YOUR_CODE ######################################################
-        raise NotImplementedError
-        
+        for _ in range(self.num_particles):
+            # Sample position uniformly within bounds
+            pos = np.array([np.random.uniform(self.minx, self.maxx),
+                           np.random.uniform(self.miny, self.maxy)])
+            # Sample orientation uniformly (random unit vector)
+            orient = np.array([random.random() - 0.5, random.random() - 0.5])
+            orient = orient / np.linalg.norm(orient)
+            particles.append(Particle(pos, orient))
+
         # END_YOUR_CODE ########################################################
 
         return particles
@@ -108,13 +115,22 @@ class ParticleFilter:
         new_particles = []
 
         # BEGIN_YOUR_CODE ######################################################
-        raise NotImplementedError
-        #Hint: when computing the weights of each particle, you will probably want
-        # to use compute_prenorm_weight to compute an unnormalized weight for each
-        # particle individually, and then normalize the weights of all the particles
-        # using normalize_weights
+        # Step 1: For each particle, sample a new particle from the transition model
+        for particle in self.particles:
+            new_particle = self.transition_sample(particle, delta_angle, speed)
+            new_particles.append(new_particle)
 
-        
+        # Step 2: Weight each particle based on the evidence
+        for particle in new_particles:
+            particle.weight = self.compute_prenorm_weight(particle, sensor, max_sensor_range, sensor_std, evidence)
+
+        # Step 3: Normalize the weights
+        normalize_weights(new_particles)
+
+        # Step 4: Resample particles based on their weights
+        new_particles = self.weighted_sample_w_replacement(new_particles)
+
+
         # END_YOUR_CODE ########################################################
 
         return new_particles
@@ -125,10 +141,16 @@ class ParticleFilter:
         """
         weight = None
         # BEGIN_YOUR_CODE ######################################################
-        raise NotImplementedError
-        #Hint: use the weight_gaussian_kernel method
+        # Get sensor readings for this particle's pose
+        # sensor function takes x, y coordinates separately
+        particle_readings = sensor(particle.pos[0], particle.pos[1], max_sensor_range)
 
-        
+        # Compute weight based on how similar the particle's readings are to the evidence
+        # Using Gaussian kernel to measure similarity
+        # Need to balance: small enough to discriminate, large enough to not zero out all particles
+        weight = weight_gaussian_kernel(particle_readings, evidence, std=100)
+
+
         # END_YOUR_CODE ########################################################
         return weight
 
@@ -138,10 +160,22 @@ class ParticleFilter:
         """
         new_particle = None
         # BEGIN_YOUR_CODE ######################################################
-        raise NotImplementedError
-        #Hint: rotate the orientation by delta_angle, and then move in that
-        # direction at the given speed over 1 unit of time. You will need to add
-        # noise at the end to simulate stochasticity in dynamics
+        # Rotate the orientation by delta_angle (clockwise rotation)
+        cos_angle = np.cos(-delta_angle)  # Negative because clockwise
+        sin_angle = np.sin(-delta_angle)
+        rotation_matrix = np.array([[cos_angle, -sin_angle],
+                                     [sin_angle, cos_angle]])
+        new_orient = rotation_matrix @ particle.orient
+
+        # Move in the direction of the new orientation at the given speed
+        new_pos = particle.pos + new_orient * speed
+
+        # Create new particle
+        new_particle = Particle(new_pos.copy(), new_orient.copy())
+
+        # Add noise to simulate stochasticity in dynamics
+        new_particle.add_noise(std_pos=2.0, std_orient=0.02)
+
         # END_YOUR_CODE ########################################################
         return new_particle
     
